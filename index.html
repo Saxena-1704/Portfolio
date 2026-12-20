@@ -915,185 +915,175 @@ output = model(input_ids)
         animateNeural();
 
         // --- Voice Bot ---
-        (function() {
-            let ws = null;
-            let audioCtx = null;
-            let micStream = null;
-            let scriptNode = null;
-            let gainNode = null;
-            let connected = false;
-            let playQueue = [];
-            let isPlaying = false;
-            let nextPlayTime = 0;
-            let recording = false;
-            const ACCUM_SAMPLES = 1600;
-            let accBuf = [];
-            let accumTimer = null;
-
-            const WS_URL = 'wss://portfolio-voice-git-main-arannav-s-team.vercel.app/ws/audio';
-            const SAMPLE_RATE = 16000;
-            const CHUNK_SIZE = 256;
-
-            const micBtn = document.getElementById('talkMicBtn');
-            const micStatus = document.getElementById('micStatus');
-            const statusDot = micStatus.querySelector('.mic-status-dot');
-            const statusText = micStatus.querySelector('.mic-status-text');
-
-            function setMicStatus(text, colorClass) {
-                statusText.textContent = text;
-                statusDot.className = 'w-1.5 h-1.5 rounded-full mic-status-dot ' + colorClass;
-                micStatus.classList.add('visible');
-            }
-
-            function hideMicStatus() {
-                micStatus.classList.remove('visible');
-            }
-
-            function connect() {
-                if (ws) return;
-                setMicStatus('Connecting...', 'dot-amber');
-                ws = new WebSocket(WS_URL);
-                ws.binaryType = 'arraybuffer';
-
-                ws.onopen = () => {
-                    connected = true;
-                    micBtn.classList.add('active');
-                    setMicStatus('Listening', 'dot-green');
-                    startMic();
-                };
-
-                ws.onmessage = (e) => {
-                    if (e.data instanceof ArrayBuffer) {
-                        const samples = new Int16Array(e.data);
-                        queuePlayback(samples);
-                    }
-                };
-
-                ws.onclose = () => {
-                    connected = false;
-                    micBtn.classList.remove('active');
-                    stopMic();
-                    hideMicStatus();
-                    ws = null;
-                };
-
-                ws.onerror = () => {
-                    setMicStatus('Connection error', 'dot-red');
-                    setTimeout(hideMicStatus, 3000);
-                };
-            }
-
-            function disconnect() {
-                if (ws) {
-                    ws.onclose = null;
-                    ws.close();
-                    ws = null;
-                }
-                connected = false;
-                stopMic();
-                micBtn.classList.remove('active');
-                hideMicStatus();
-            }
-
-            async function startMic() {
-                try {
-                    audioCtx = new AudioContext({ sampleRate: SAMPLE_RATE });
-                    micStream = await navigator.mediaDevices.getUserMedia({
-                        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-                    });
-                    const source = audioCtx.createMediaStreamSource(micStream);
-                    gainNode = audioCtx.createGain();
-                    gainNode.gain.value = 1.0;
-                    source.connect(gainNode);
-
-                    scriptNode = audioCtx.createScriptProcessor(CHUNK_SIZE, 1, 1);
-                    gainNode.connect(scriptNode);
-                    scriptNode.connect(audioCtx.destination);
-
-                    scriptNode.onaudioprocess = (e) => {
-                        if (!connected) return;
-                        const input = e.inputBuffer.getChannelData(0);
-                        const int16 = new Int16Array(input.length);
-                        for (let i = 0; i < input.length; i++) {
-                            const s = Math.max(-1, Math.min(1, input[i]));
-                            int16[i] = s < 0 ? s * 32768 : s * 32767;
-                        }
-                        ws.send(int16.buffer);
-                    };
-
-                    recording = true;
-                } catch (err) {
-                    setMicStatus('Mic error', 'dot-red');
-                    setTimeout(hideMicStatus, 3000);
-                }
-            }
-
-            function stopMic() {
-                recording = false;
-                if (accumTimer) { clearTimeout(accumTimer); accumTimer = null; }
-                accBuf = [];
-                if (scriptNode) { scriptNode.disconnect(); scriptNode = null; }
-                if (gainNode) { gainNode.disconnect(); gainNode = null; }
-                if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
-                if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
-                playQueue = [];
-                isPlaying = false;
-            }
-
-            function flushAccum() {
-                if (accBuf.length === 0) return;
-                if (accumTimer) { clearTimeout(accumTimer); accumTimer = null; }
-                const totalLen = accBuf.reduce((s, a) => s + a.length, 0);
-                const merged = new Int16Array(totalLen);
-                let offset = 0;
-                for (const a of accBuf) { merged.set(a, offset); offset += a.length; }
-                accBuf = [];
-                playQueue.push(merged);
-                if (!isPlaying) playNext();
-            }
-
-            function scheduleAccumFlush() {
-                if (accumTimer) clearTimeout(accumTimer);
-                accumTimer = setTimeout(flushAccum, 200);
-            }
-
-            function queuePlayback(samples) {
-                accBuf.push(samples);
-                let total = 0;
-                for (const a of accBuf) total += a.length;
-                if (total >= ACCUM_SAMPLES) flushAccum();
-                scheduleAccumFlush();
-            }
-
-            function playNext() {
-                if (playQueue.length === 0) { isPlaying = false; return; }
-                isPlaying = true;
-                const samples = playQueue.shift();
-
-                if (!audioCtx || audioCtx.state === 'closed') { isPlaying = false; return; }
-                if (audioCtx.state === 'suspended') audioCtx.resume();
-
-                const buf = audioCtx.createBuffer(1, samples.length, SAMPLE_RATE);
-                const ch = buf.getChannelData(0);
-                for (let i = 0; i < samples.length; i++) ch[i] = samples[i] / 32768;
-
-                const src = audioCtx.createBufferSource();
-                src.buffer = buf;
-                src.connect(audioCtx.destination);
-
-                const now = audioCtx.currentTime;
-                if (now >= nextPlayTime) nextPlayTime = now;
-                src.start(nextPlayTime);
-                nextPlayTime += samples.length / SAMPLE_RATE;
-                src.onended = () => playNext();
-            }
-
-            micBtn.addEventListener('click', () => {
-                if (connected) disconnect();
-                else connect();
-            });
-        })();
+        
 
     </script>
+
+    <script type="module">
+        import { Room, RoomEvent } from
+            "https://esm.sh/livekit-client@2";
+
+        // Backend session endpoint
+        const API_URL = "https://portfolio-backend-livekit.vercel.app/api/livekit/session";
+
+        const micBtn = document.getElementById("talkMicBtn");
+        const micStatus = document.getElementById("micStatus");
+        const statusDot = micStatus.querySelector(".mic-status-dot");
+        const statusText = micStatus.querySelector(".mic-status-text");
+
+        let room = null;
+        let isConnecting = false;
+        let isConnected = false;
+
+        function setMicStatus(text, colorClass) {
+            statusText.textContent = text;
+            statusDot.className =
+                "w-1.5 h-1.5 rounded-full mic-status-dot " + colorClass;
+            micStatus.classList.add("visible");
+        }
+
+        function hideMicStatus() {
+            micStatus.classList.remove("visible");
+        }
+
+        function updateDisconnectedUI() {
+            isConnected = false;
+            isConnecting = false;
+            micBtn.classList.remove("active");
+            hideMicStatus();
+            room = null;
+        }
+
+        function cleanupAudio() {
+            document.querySelectorAll(".livekit-remote-audio").forEach(el => {
+                el.remove();
+            });
+        }
+
+        async function connect() {
+            if (isConnecting || isConnected) return;
+
+            isConnecting = true;
+            setMicStatus("Connecting...", "dot-amber");
+
+            try {
+                // 1. Request a new session from FastAPI
+                const response = await fetch(API_URL, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error(
+                        `Session creation failed: ${response.status}`
+                    );
+                }
+
+                const data = await response.json();
+
+                // 2. Create LiveKit room
+                const newRoom = new Room();
+                room = newRoom;
+
+                // 3. Handle agent audio
+                newRoom.on(
+                    RoomEvent.TrackSubscribed,
+                    async (track, publication, participant) => {
+
+                        if (track.kind === "audio") {
+                            const audioElement = track.attach();
+
+                            audioElement.classList.add(
+                                "livekit-remote-audio"
+                            );
+
+                            audioElement.autoplay = true;
+                            audioElement.setAttribute("playsinline", "");
+
+                            document.body.appendChild(audioElement);
+
+                            try {
+                                await audioElement.play();
+                            } catch (error) {
+                                console.warn(
+                                    "Browser audio playback needs permission:",
+                                    error
+                                );
+                            }
+                        }
+                    }
+                );
+
+                // 4. Remove audio when the track is unsubscribed
+                newRoom.on(
+                    RoomEvent.TrackUnsubscribed,
+                    track => {
+                        track.detach().forEach(element => element.remove());
+                    }
+                );
+
+                // 5. Handle room disconnection
+                newRoom.on(RoomEvent.Disconnected, () => {
+                    cleanupAudio();
+                    updateDisconnectedUI();
+                });
+
+                // 6. Connect to LiveKit Cloud
+                await newRoom.connect(data.server_url, data.token);
+
+                // 7. Enable visitor microphone
+                await newRoom.localParticipant.setMicrophoneEnabled(true);
+
+                isConnected = true;
+                isConnecting = false;
+
+                micBtn.classList.add("active");
+                setMicStatus("Listening", "dot-green");
+
+            } catch (error) {
+                console.error("LiveKit connection error:", error);
+
+                if (room) {
+                    await room.disconnect().catch(() => {});
+                }
+
+                cleanupAudio();
+                updateDisconnectedUI();
+
+                setMicStatus("Connection error", "dot-red");
+
+                setTimeout(() => {
+                    if (!isConnected) hideMicStatus();
+                }, 3000);
+            }
+        }
+
+        async function disconnect() {
+            if (room) {
+                const currentRoom = room;
+                room = null;
+
+                await currentRoom.disconnect();
+            }
+
+            cleanupAudio();
+            updateDisconnectedUI();
+        }
+
+        // 8. Existing microphone button
+        micBtn.addEventListener("click", async () => {
+            if (isConnecting) return;
+
+            if (isConnected) {
+                await disconnect();
+            } else {
+                await connect();
+            }
+        });
+
+    </script>
+
 </body>
 </html>
